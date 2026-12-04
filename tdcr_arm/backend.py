@@ -84,15 +84,32 @@ class RealBackend:
         self.mgr.set_servo_angle(servo_id, deg, is_mturn=True,
                                  interval=duration_ms, power=power_mw)
 
-    def get_angle(self, servo_id) -> float:
-        return float(self.mgr.query_servo_mturn_angle(servo_id))
+    def get_angle(self, servo_id, retries=3) -> float:
+        for _ in range(retries):
+            val = self.mgr.query_servo_mturn_angle(servo_id, realtime=True)
+            if val is not None:
+                return float(val)
+        time.sleep(0.02)
+        raise ConnectionError(
+            f"servo {servo_id}: no response to angle query "
+            f"(check it is connected, powered, and has this bus ID)")
+
+    def _query_checked(self, func, servo_id, what, retries=3):
+        for _ in range(retries):
+            val = func(servo_id, realtime=True)
+            if val is not None:
+                return float(val)
+            time.sleep(0.02)
+        raise ConnectionError(
+            f"servo {servo_id}: no response to {what} query "
+            f"(check it is connected, powered, and has this bus ID)")
 
     def get_feedback(self, servo_id) -> dict:
         return {
-            "voltage_v": float(self.mgr.query_voltage(servo_id)),
-            "current_ma": float(self.mgr.query_current(servo_id)),
-            "temp_c": float(self.mgr.query_temperature(servo_id)),
-            "power_mw": float(self.mgr.query_power(servo_id)),
+            "voltage_v": self._query_checked(self.mgr.query_voltage, servo_id, "voltage"),
+            "current_ma": self._query_checked(self.mgr.query_current, servo_id, "current"),
+            "temp_c": self._query_checked(self.mgr.query_temperature, servo_id, "temperature"),
+            "power_mw": self._query_checked(self.mgr.query_power, servo_id, "power"),
         }
 
     def set_damping(self, servo_id, power_mw=500):
